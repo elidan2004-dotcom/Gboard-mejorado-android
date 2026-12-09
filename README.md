@@ -1,10 +1,10 @@
-# Gboard con Ctrl en `?123`
+# Gboard con Ctrl en `?123` y `ABC`
 
 Parche para Gboard **18.6.3.1002251336-release-arm64-v8a** (código **176071766**), probado en un **Nothing Phone (1) con Android 15**. Usa el APK original de esa compilación y se instala como **GboardWu**, junto al Gboard oficial, sin root.
 
 ## Cómo usarlo
 
-Toca `?123` brevemente para abrir números y símbolos. Si la mantienes pulsada **125 ms**, se activa Ctrl y la tecla se muestra pulsada. La vibración breve depende de los ajustes hápticos del móvil. Mantén ese dedo en `?123` y usa otro para pulsar un atajo. Suelta `?123` para volver al modo normal.
+Toca `?123` brevemente para abrir números y símbolos. Si la mantienes pulsada **125 ms**, se activa Ctrl y la tecla se muestra pulsada. La vibración breve depende de los ajustes hápticos del móvil. Mantén ese dedo en `?123` y usa otro para pulsar un atajo. Suelta `?123` para volver al modo normal. Las teclas de los atajos muestran su estado pulsado sin vibrar. La actualización desactiva una vez **Ventana emergente de la tecla** en las preferencias de GboardWu. Puedes volver a activarla en **Preferencias**. Los menús de pulsación larga, como los de acentos, siguen disponibles.
 
 | Atajo | Toque con el segundo dedo | Mantener el segundo dedo 400 ms |
 | --- | --- | --- |
@@ -19,15 +19,35 @@ Toca `?123` brevemente para abrir números y símbolos. Si la mantienes pulsada 
 
 Mientras mantienes Ctrl, el inicio de la selección se queda fijo. Por ejemplo, si estás al final de una frase, **Ctrl+K** selecciona la última palabra y **Ctrl+Ñ** puede deseleccionarla. L y O siguen los saltos de línea del texto. La app donde escribes controla la apariencia del cursor y qué acciones de edición admite, incluido deshacer y rehacer.
 
+### Mover el cursor desde el teclado de símbolos
+
+Un toque en `ABC` vuelve a las letras. Si mantienes `ABC` **125 ms**, se activa Ctrl con vibración y la tecla se muestra pulsada. Con el segundo dedo, usa `(` para izquierda, `9` para arriba, `)` para abajo y `/` para derecha.
+
+Un toque horizontal mueve un carácter. A partir de **400 ms**, el cursor avanza palabra a palabra. Arriba y abajo siguen los saltos de línea del campo y se repiten al mantener la tecla. A partir de **3 segundos**, la repetición acelera progresivamente. Al soltar cualquiera de los dedos se detiene el movimiento. Las teclas de dirección de este modo se iluminan y vibran una vez al pulsarlas, según los ajustes hápticos del móvil.
+
+En la **v7**, `ABC` + Borrar funciona en ambas páginas de símbolos igual que Ctrl+Borrar en el teclado de letras. Un toque en Borrar elimina la palabra anterior. Si mantienes Borrar **400 ms**, vacía el campo activo. En ambos casos, mantén pulsado `ABC`.
+
 ## Instalar o actualizar
 
-Conecta el móvil con la depuración USB activada y usa [ADB](https://developer.android.com/tools/adb) desde la carpeta donde tengas el APK compilado.
+Conecta el móvil con la depuración USB activada y usa [ADB](https://developer.android.com/tools/adb) desde la carpeta donde tengas el APK compilado. Para generarlo, sigue los pasos de [Construir el APK](#construir-el-apk).
 
 ```powershell
-adb install -r ".\Gboard-Ctrl.apk"
+adb install -r ".\Gboard-Ctrl-v7.apk"
 ```
 
 En Android, busca **Teclado en pantalla** en Ajustes, activa **GboardWu** y escógelo en el selector de teclado. Puedes volver al Gboard oficial desde ese mismo selector. Las actualizaciones de GboardWu necesitan la misma clave con la que se firmó la copia que tienes instalada.
+
+## Conservar el portapapeles
+
+Gboard y GboardWu se instalan como aplicaciones separadas y cada una tiene su propio historial del portapapeles. Extraer los APK del Gboard instalado copia los archivos de la aplicación. Android guarda por separado su historial, diccionario aprendido, temas y ajustes.
+
+Para trasladar fragmentos de texto que todavía aparecen en el Gboard oficial:
+
+1. Selecciona **Gboard** en el selector de teclados. Abre una nota local y pega ahí los fragmentos que quieras conservar desde el portapapeles del teclado. Separa los fragmentos para poder copiarlos de uno en uno.
+2. Cambia a **GboardWu** y activa su portapapeles si hace falta. En la nota, selecciona un fragmento y toca **Copiar**.
+3. Abre el portapapeles de GboardWu, mantén pulsado el fragmento nuevo y toca **Fijar**. Repite con cada fragmento. Comprueba primero que uno aparece en **Fijados**.
+
+Para conservar los datos de GboardWu en futuras actualizaciones, instala encima con `adb install -r` usando el mismo identificador de paquete y la misma clave de firma. Mantén instalada la copia anterior hasta verificar la actualización. Si Android rechaza la firma, busca el APK firmado con la clave correcta antes de desinstalar o borrar datos.
 
 ## Construir el APK
 
@@ -51,7 +71,7 @@ java -jar herramientas/morphe-desktop-2.6.3-all.jar patch \
   --out=Gboard-prueba.apk original.apkm
 
 bash patch/build.sh herramientas compilacion Gboard-prueba.apk \
-  herramientas/morphe-data/morphe.keystore Gboard-Ctrl.apk
+  herramientas/morphe-data/morphe.keystore Gboard-Ctrl-v7.apk
 ```
 
 El segundo comando aplica el gesto y firma el APK con la clave de la copia base. Si usaste un almacén PKCS12 propio, indica su ruta y proporciona la contraseña mediante `GBOARD_SIGNING_PASSWORD`. Guarda la clave fuera del repositorio para poder instalar futuras versiones como actualización.

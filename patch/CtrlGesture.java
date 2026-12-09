@@ -1,9 +1,12 @@
 package dev.gboard.ctrl;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -21,12 +24,24 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 
 public final class CtrlGesture implements InvocationHandler {
+    private static final String KEY_PREVIEW = "enable_popup_on_keypress";
+    private static final String KEY_PREVIEW_INITIALIZED = "dev.gboard.ctrl.preview_default_v4";
+
     private static final long CTRL_HOLD_MS = 125;
     private static final long SHORTCUT_HOLD_MS = 400;
+    private static final long CURSOR_ACCELERATE_MS = 3000;
+    private static final long CURSOR_REPEAT_MS = 190;
+    private static final long CURSOR_MIN_REPEAT_MS = 40;
+    // Gboard maps the ABC key definitions onto separate IDs on the rendered views.
+    private static final int LETTERS = 0x7f0b0971;
+    private static final int LETTERS_ALTERNATE = 0x7f0b0973;
+    private static final int LETTERS_POSITION = 0x7f0b04c5;
+    private static final int LETTERS_SECOND_POSITION = 0x7f0b04c6;
     private static final int SYMBOLS = 0x7f0b2462;
     private static final int SYMBOLS_ALTERNATE = 0x7f0b2483;
     private static final int DELETE = 0x7f0b0df3;
     private static final int DELETE_ALTERNATE = 0x7f0b0df4;
+    private static final int DELETE_POSITION = 0x7f0b04d9;
     private static final int DELETE_DESCRIPTION = 0x7f1404e7;
 
     private final InputMethodService ime;
@@ -47,6 +62,7 @@ public final class CtrlGesture implements InvocationHandler {
     private MotionEvent down;
     private View ownerKey;
     private boolean ctrlActive;
+    private boolean cursorMode;
     private int owner = -1;
     private int shortcutFinger = -1;
     private View shortcutKey;
@@ -55,7 +71,9 @@ public final class CtrlGesture implements InvocationHandler {
     private long shortcutStarted;
     private boolean heldShortcutRan;
     private InputConnection selectionEditor;
+    private InputConnection cursorEditor;
     private boolean captured;
+    private boolean previewInitialized;
 
     private CtrlGesture(InputMethodService ime, Window.Callback original) {
         this.ime = ime;
@@ -90,9 +108,11 @@ public final class CtrlGesture implements InvocationHandler {
         int index = event.getActionIndex();
         int pointer = event.getPointerId(index);
         if (action == MotionEvent.ACTION_DOWN) {
+            disableKeyPreviewOnce();
             clear();
             View key = hit(event, index);
-            if (isSymbols(key)) {
+            cursorMode = isLetters(key);
+            if (cursorMode || isSymbols(key)) {
                 down = MotionEvent.obtain(event);
                 owner = pointer;
                 ownerKey = key;
@@ -110,10 +130,17 @@ public final class CtrlGesture implements InvocationHandler {
         boolean held = event.getEventTime() - down.getEventTime() >= CTRL_HOLD_MS;
         if (held) activate();
         if (action == MotionEvent.ACTION_POINTER_DOWN && held && shortcutFinger == -1) {
+            View target = hit(event, index);
+            if (target == null || target == ownerKey) return true;
             shortcutFinger = pointer;
-            shortcutKey = hit(event, index);
-            direction = directionOf(shortcutKey);
-            deleteShortcut = isDelete(shortcutKey);
+            shortcutKey = target;
+            shortcutKey.setPressed(true);
+            direction = cursorMode ? cursorDirectionOf(target) : directionOf(target);
+            if (cursorMode && direction != null) {
+                cursorEditor = ime.getCurrentInputConnection();
+                shortcutKey.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            }
+            deleteShortcut = isDelete(target);
             shortcutStarted = event.getEventTime();
             if (direction != null || deleteShortcut) {
                 timer.postAtTime(runLongShortcut, shortcutStarted + SHORTCUT_HOLD_MS);
@@ -138,16 +165,39 @@ public final class CtrlGesture implements InvocationHandler {
                     releaseOwner();
                 }
             } else if (pointer == shortcutFinger) {
-                if (shortcutKey != null && shortcutKey == hit(event, index) && !heldShortcutRan) {
-                    boolean longPress = event.getEventTime() - shortcutStarted >= SHORTCUT_HOLD_MS;
-                    if (deleteShortcut) deleteText(longPress);
-                    else if (direction != null) extendSelection(longPress);
-                    else execute(shortcutKey);
+                try {
+                    if (shortcutKey != null && shortcutKey == hit(event, index) && !heldShortcutRan) {
+                        boolean longPress = event.getEventTime() - shortcutStarted >= SHORTCUT_HOLD_MS;
+                        if (deleteShortcut) deleteText(longPress);
+                        else if (cursorMode) {
+                            if (direction != null) moveCursor(longPress);
+                        } else if (direction != null) extendSelection(longPress);
+                        else execute(shortcutKey);
+                    }
+                } finally {
+                    releaseShortcut();
                 }
-                releaseShortcut();
             }
         }
         return true;
+    }
+
+    private void disableKeyPreviewOnce() {
+        if (previewInitialized) return;
+        previewInitialized = true;
+        try {
+            // Resolve Gboard's own active preference store for this supported build.
+            Class<?> type = Class.forName("qpn");
+            Object gboardPreferences = type.getMethod("I", Context.class).invoke(null, ime);
+            SharedPreferences preferences = (SharedPreferences) type.getMethod("D").invoke(gboardPreferences);
+            if (!preferences.getBoolean(KEY_PREVIEW_INITIALIZED, false)) {
+                preferences.edit().putBoolean(KEY_PREVIEW, false)
+                        .putBoolean(KEY_PREVIEW_INITIALIZED, true).apply();
+            }
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            // The native setting can still be changed manually if the store is unavailable.
+            android.util.Log.w("GboardCtrl", "Could not set the key preview preference", error);
+        }
     }
 
     private void clear() {
@@ -165,14 +215,25 @@ public final class CtrlGesture implements InvocationHandler {
     private void executeHeldShortcut() {
         if (!ctrlActive || shortcutKey == null || !shortcutKey.isShown() || !ownerKey.isShown()) return;
         heldShortcutRan = true;
-        if (deleteShortcut) deleteText(true);
-        else extendSelection(true);
+        if (deleteShortcut) {
+            deleteText(true);
+        } else if (cursorMode) {
+            if (moveCursor(true)) {
+                long timeHeld = SystemClock.uptimeMillis() - shortcutStarted;
+                long acceleratedFor = Math.max(0, timeHeld - CURSOR_ACCELERATE_MS);
+                long delay = Math.max(CURSOR_MIN_REPEAT_MS, CURSOR_REPEAT_MS - acceleratedFor / 20);
+                timer.postDelayed(runLongShortcut, delay);
+            }
+        } else {
+            extendSelection(true);
+        }
     }
 
     private void releaseOwner() {
         timer.removeCallbacks(activateCtrl);
         if (ctrlActive) ownerKey.setPressed(false);
         ctrlActive = false;
+        cursorMode = false;
         ownerKey = null;
         if (down != null) down.recycle();
         down = null;
@@ -185,7 +246,9 @@ public final class CtrlGesture implements InvocationHandler {
     private void releaseShortcut() {
         timer.removeCallbacks(runLongShortcut);
         shortcutFinger = -1;
+        if (shortcutKey != null) shortcutKey.setPressed(false);
         shortcutKey = null;
+        cursorEditor = null;
         direction = null;
         deleteShortcut = false;
         heldShortcutRan = false;
@@ -198,6 +261,28 @@ public final class CtrlGesture implements InvocationHandler {
         if (hasLabel(key, "ñ")) return TextSelection.Direction.RIGHT;
         if (hasLabel(key, "o")) return TextSelection.Direction.UP;
         return null;
+    }
+
+    private static TextSelection.Direction cursorDirectionOf(View key) {
+        if (hasLabel(key, "(")) return TextSelection.Direction.LEFT;
+        if (hasLabel(key, ")")) return TextSelection.Direction.DOWN;
+        if (hasLabel(key, "/")) return TextSelection.Direction.RIGHT;
+        if (hasLabel(key, "9")) return TextSelection.Direction.UP;
+        return null;
+    }
+
+    private boolean moveCursor(boolean byWord) {
+        InputConnection editor = ime.getCurrentInputConnection();
+        if (editor == null || editor != cursorEditor) return false;
+        ExtractedText snapshot = editor.getExtractedText(new ExtractedTextRequest(), 0);
+        if (snapshot == null || snapshot.text == null
+                || snapshot.startOffset != 0 || snapshot.partialStartOffset != -1) return false;
+        String text = snapshot.text.toString();
+        int start = snapshot.selectionStart;
+        int end = snapshot.selectionEnd;
+        if (start < 0 || end < 0 || start > text.length() || end > text.length()) return false;
+        int target = selection.moveCursor(text, start, end, direction, byWord);
+        return (target != start || target != end) && editor.setSelection(target, target);
     }
 
     private void extendSelection(boolean entireSide) {
@@ -245,6 +330,14 @@ public final class CtrlGesture implements InvocationHandler {
         return null;
     }
 
+    private static boolean isLetters(View view) {
+        if (view == null) return false;
+        int id = view.getId();
+        return (id == LETTERS_POSITION || id == LETTERS_SECOND_POSITION
+                || id == LETTERS || id == LETTERS_ALTERNATE || id == View.NO_ID)
+                && hasLabel(view, "ABC");
+    }
+
     private static boolean isSymbols(View view) {
         if (view == null) return false;
         int id = view.getId();
@@ -290,7 +383,7 @@ public final class CtrlGesture implements InvocationHandler {
         if (key == null) return false;
         int id = key.getId();
         CharSequence label = key.getContentDescription();
-        return id == DELETE || id == DELETE_ALTERNATE
+        return id == DELETE || id == DELETE_ALTERNATE || id == DELETE_POSITION
                 || (label != null && ime.getText(DELETE_DESCRIPTION).toString().contentEquals(label));
     }
 

@@ -55,6 +55,32 @@ final class TextSelection {
         }
     }
 
+    int moveCursor(String text, int start, int end, Direction direction, boolean byWord) {
+        if (!matches(start, end)) column = -1;
+        boolean forward = direction == Direction.RIGHT || direction == Direction.DOWN;
+        int target;
+        if (start != end) {
+            column = -1;
+            target = forward ? Math.max(start, end) : Math.min(start, end);
+        } else if (direction == Direction.LEFT || direction == Direction.RIGHT) {
+            column = -1;
+            target = byWord ? wordBoundary(text, end, forward)
+                    : characterBoundary(text, end, forward);
+        } else {
+            target = nextLine(text, end, forward);
+        }
+        anchor = target;
+        active = target;
+        return target;
+    }
+
+    private static int characterBoundary(String text, int offset, boolean forward) {
+        BreakIterator characters = BreakIterator.getCharacterInstance();
+        characters.setText(text);
+        int target = forward ? characters.following(offset) : characters.preceding(offset);
+        return target == BreakIterator.DONE ? offset : target;
+    }
+
     static int wordBoundary(String text, int cursor, boolean forward) {
         BreakIterator words = BreakIterator.getWordInstance(new Locale("es"));
         words.setText(text);
