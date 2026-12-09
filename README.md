@@ -19,13 +19,21 @@ Toca `?123` brevemente para abrir números y símbolos. Si la mantienes pulsada 
 
 Mientras mantienes Ctrl, el inicio de la selección se queda fijo. Por ejemplo, si estás al final de una frase, **Ctrl+K** selecciona la última palabra y **Ctrl+Ñ** puede deseleccionarla. L y O siguen los saltos de línea del texto. La app donde escribes controla la apariencia del cursor y qué acciones de edición admite, incluido deshacer y rehacer.
 
-### Mover el cursor desde el teclado de símbolos
+### Atajos con `ABC` en los símbolos
 
-Un toque en `ABC` vuelve a las letras. Si mantienes `ABC` **125 ms**, se activa Ctrl con vibración y la tecla se muestra pulsada. Con el segundo dedo, usa `(` para izquierda, `9` para arriba, `)` para abajo y `/` para derecha.
+Un toque en `ABC` vuelve a las letras. Si mantienes `ABC` **125 ms**, se activa Ctrl con vibración y la tecla se muestra pulsada. Mantén ese dedo en `ABC` y usa el segundo para pulsar el atajo.
 
-Un toque horizontal mueve un carácter. A partir de **400 ms**, el cursor avanza palabra a palabra. Arriba y abajo siguen los saltos de línea del campo y se repiten al mantener la tecla. A partir de **3 segundos**, la repetición acelera progresivamente. Al soltar cualquiera de los dedos se detiene el movimiento. Las teclas de dirección de este modo se iluminan y vibran una vez al pulsarlas, según los ajustes hápticos del móvil.
+| Segunda tecla | Toque | Mantener 400 ms |
+| --- | --- | --- |
+| `(` | Mover el cursor un carácter a la izquierda | Repetir hacia la izquierda palabra a palabra |
+| `/` | Mover el cursor un carácter a la derecha | Repetir hacia la derecha palabra a palabra |
+| `9` | Mover el cursor una línea hacia arriba | Repetir hacia arriba línea a línea |
+| `)` | Mover el cursor una línea hacia abajo | Repetir hacia abajo línea a línea |
+| Borrar | Borrar la palabra anterior | Vaciar el campo activo una vez |
 
-En la **v7**, `ABC` + Borrar funciona en ambas páginas de símbolos igual que Ctrl+Borrar en el teclado de letras. Un toque en Borrar elimina la palabra anterior. Si mantienes Borrar **400 ms**, vacía el campo activo. En ambos casos, mantén pulsado `ABC`.
+Las cuatro teclas de dirección están en la primera página de símbolos. Mueven el cursor sin seleccionar texto. Los movimientos verticales siguen los saltos de línea del campo. Si mantienes una **tecla de dirección durante 3 segundos**, la repetición empieza a acelerar. Al soltar cualquiera de los dedos se detiene el movimiento. Las teclas de dirección se iluminan y vibran una vez al pulsarlas, según los ajustes hápticos del móvil.
+
+`ABC` + Borrar funciona en **ambas páginas de símbolos**, incluida la que se abre con `=\<`. El borrado completo se ejecuta a los **400 ms**, igual que con `?123` + Borrar. El umbral de 3 segundos solo afecta a la velocidad del cursor.
 
 ## Instalar o actualizar
 
